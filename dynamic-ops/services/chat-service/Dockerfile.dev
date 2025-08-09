@@ -1,0 +1,26 @@
+FROM node:18-alpine
+
+# Install curl for health checks
+RUN apk add --no-cache curl
+
+# Create app directory
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy shared package (in real setup this would be from npm registry)
+COPY ../shared /shared
+RUN cd /shared && npm ci && npm run build
+
+# Copy source code
+COPY . .
+
+# Expose port and debug port
+EXPOSE 3001 9229
+
+# Development with hot reload and debugging
+CMD ["npm", "run", "dev"]

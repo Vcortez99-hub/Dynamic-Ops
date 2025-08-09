@@ -1,0 +1,65 @@
+{
+  "name": "dynamic-ops",
+  "version": "1.0.0",
+  "description": "Automação de atendimento de cotações off-line via chat AI (Dyna)",
+  "private": true,
+  "workspaces": [
+    "services/*",
+    "frontend",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:*\"",
+    "dev:chat": "npm run dev --workspace=services/chat-service",
+    "dev:classifier": "npm run dev --workspace=services/classifier-service", 
+    "dev:wooba": "npm run dev --workspace=services/wooba-integration",
+    "dev:context": "npm run dev --workspace=services/context-service",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces",
+    "test:coverage": "npm run test:coverage --workspaces",
+    "lint": "npm run lint --workspaces",
+    "lint:fix": "npm run lint:fix --workspaces",
+    "type-check": "npm run type-check --workspaces",
+    "clean": "npm run clean --workspaces && rm -rf node_modules",
+    "install:all": "npm install",
+    "health:check": "node scripts/health-check.js",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f",
+    "docker:build": "docker-compose build",
+    "activate:sprint2": "node scripts/activate-sprint2.js",
+    "activate:sprint3": "node scripts/activate-sprint3.js",
+    "deactivate:sprint2": "node scripts/deactivate-sprint2.js",
+    "sprint:status": "node scripts/sprint-status.js"
+  },
+  "devDependencies": {
+    "@types/node": "^18.0.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "concurrently": "^8.2.0",
+    "eslint": "^8.45.0",
+    "eslint-config-prettier": "^9.0.0",
+    "eslint-plugin-prettier": "^5.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/astracode/dynamic-ops.git"
+  },
+  "keywords": [
+    "travel",
+    "chatbot", 
+    "ai",
+    "microservices",
+    "nodejs",
+    "react"
+  ],
+  "author": "Astracode Tecnologia Ltda",
+  "license": "UNLICENSED"
+}

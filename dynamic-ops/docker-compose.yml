@@ -1,0 +1,264 @@
+version: '3.8'
+
+services:
+  # ==============================================
+  # DATABASES & CACHE
+  # ==============================================
+  
+  mongodb:
+    image: mongo:7.0
+    container_name: dynamic-ops-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: dynamic-ops
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - ./infrastructure/mongo/init.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: dynamic-ops-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass "password"
+    volumes:
+      - redis_data:/data
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "password", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ==============================================
+  # API GATEWAY
+  # ==============================================
+  
+  nginx:
+    image: nginx:alpine
+    container_name: dynamic-ops-gateway
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infrastructure/nginx/ssl:/etc/ssl:ro
+    depends_on:
+      - chat-service
+      - classifier-service
+      - wooba-integration
+      - context-service
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ==============================================
+  # MICROSERVICES
+  # ==============================================
+
+  chat-service:
+    build: 
+      context: ./services/chat-service
+      dockerfile: Dockerfile.dev
+    container_name: dynamic-ops-chat
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=development
+      - SERVICE_NAME=chat-service
+      - PORT=3001
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017/dynamic-ops
+      - REDIS_URI=redis://redis:6379
+      - REDIS_PASSWORD=password
+      - JWT_SECRET=dev-secret-key-change-in-production
+      - JWT_EXPIRES_IN=15m
+      - CLASSIFIER_SERVICE_URL=http://classifier-service:3002
+      - CONTEXT_SERVICE_URL=http://context-service:3004
+      - WOOBA_INTEGRATION_URL=http://wooba-integration:3003
+    ports:
+      - "3001:3001"
+      - "9229:9229"
+    volumes:
+      - ./services/chat-service:/app
+      - /app/node_modules
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  classifier-service:
+    build:
+      context: ./services/classifier-service
+      dockerfile: Dockerfile.dev
+    container_name: dynamic-ops-classifier
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=development
+      - SERVICE_NAME=classifier-service
+      - PORT=3002
+      - REDIS_URI=redis://redis:6379
+      - REDIS_PASSWORD=password
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_MODEL=gpt-4o
+      - OPENAI_MAX_TOKENS=1000
+    ports:
+      - "3002:3002"
+      - "9230:9229"
+    volumes:
+      - ./services/classifier-service:/app
+      - /app/node_modules
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  wooba-integration:
+    build:
+      context: ./services/wooba-integration
+      dockerfile: Dockerfile.dev
+    container_name: dynamic-ops-wooba
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=development
+      - SERVICE_NAME=wooba-integration
+      - PORT=3003
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017/dynamic-ops
+      - REDIS_URI=redis://redis:6379
+      - REDIS_PASSWORD=password
+      - WOOBA_API_URL=${WOOBA_API_URL:-https://api.wooba.com/v1}
+      - WOOBA_API_KEY=${WOOBA_API_KEY}
+      - WOOBA_TIMEOUT=30000
+    ports:
+      - "3003:3003"
+      - "9231:9229"
+    volumes:
+      - ./services/wooba-integration:/app
+      - /app/node_modules
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  context-service:
+    build:
+      context: ./services/context-service
+      dockerfile: Dockerfile.dev
+    container_name: dynamic-ops-context
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=development
+      - SERVICE_NAME=context-service
+      - PORT=3004
+      - MONGODB_URI=mongodb://admin:password@mongodb:27017/dynamic-ops
+      - REDIS_URI=redis://redis:6379
+      - REDIS_PASSWORD=password
+    ports:
+      - "3004:3004"
+      - "9232:9229"
+    volumes:
+      - ./services/context-service:/app
+      - /app/node_modules
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ==============================================
+  # FRONTEND
+  # ==============================================
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: dynamic-ops-frontend
+    restart: unless-stopped
+    environment:
+      - REACT_APP_API_URL=http://localhost
+      - REACT_APP_WS_URL=ws://localhost
+      - REACT_APP_ENVIRONMENT=development
+      - CHOKIDAR_USEPOLLING=true
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - nginx
+    networks:
+      - dynamic-ops
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+# ==============================================
+# NETWORKS & VOLUMES
+# ==============================================
+
+networks:
+  dynamic-ops:
+    driver: bridge
+    name: dynamic-ops-network
+
+volumes:
+  mongodb_data:
+    name: dynamic-ops-mongodb-data
+  redis_data:
+    name: dynamic-ops-redis-data
